@@ -9,6 +9,8 @@ provider "google" {
 
 # Create the GKE (Google Kubernetes Engine) cluster
 resource "google_container_cluster" "this" {
+  deletion_protection = var.GKE_DELETION_PROTECTION
+
   # Name of the cluster
   name = var.GKE_CLUSTER_NAME
   # Zonal location for the cluster

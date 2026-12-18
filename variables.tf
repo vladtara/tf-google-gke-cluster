@@ -38,3 +38,10 @@ variable "GOOGLE_ZONE" {
   default     = "us-central1-c"
   description = "GKE zone within GOOGLE_REGION"
 }
+
+variable "GKE_DELETION_PROTECTION" {
+  type        = bool
+  description = "Prevent Terraform from deleting the cluster. Disable explicitly for disposable labs."
+  default     = true
+  nullable    = false
+}
