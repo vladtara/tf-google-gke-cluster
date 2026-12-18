@@ -1,0 +1,6 @@
+version: 0.1
+projects:
+  - path: .
+    name: zonal-gke
+    terraform_vars:
+      GOOGLE_PROJECT: np-infracost-lab

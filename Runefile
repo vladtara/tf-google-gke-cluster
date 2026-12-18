@@ -1,0 +1,22 @@
+# Compare the checkout with BASE_DIR or the local main branch.
+run: plan estimate
+
+# Install checksum-verified binaries locally.
+tools:
+    bash scripts/tools.sh
+
+# Validate and plan both revisions without contacting GCP.
+plan: tools
+    bash scripts/plan.sh
+
+# Compare both plans with Infracost and the local price book.
+estimate:
+    bash scripts/estimate.sh
+
+# Publish the verified diff from a same-repository GitHub Actions run.
+comment:
+    bash scripts/comment.sh
+
+# Optional hosted integration for a configured Infracost organization.
+cloud:
+    bash scripts/cloud.sh

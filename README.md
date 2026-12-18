@@ -1,73 +1,45 @@
-# Google Kubernetes Engine (GKE) Cluster Terraform module
+# GKE cost review before deployment
 
-This module deploys a Kubernetes cluster on Google Cloud Platform (GCP) using the Google Kubernetes Engine (GKE) service. The GKE cluster is provisioned with a single node pool, and it comes with a generated Kubernetes certs credentials.
+This fork compares the zonal GKE node pool on main with each pull request.
+The required GitHub Actions check runs Terraform and the open-source
+[Infracost CLI](https://github.com/infracost/infracost/releases/tag/v0.10.54).
+The workflow posts its cost diff to same-repository PRs and updates the comment
+on subsequent pushes. No step applies the plan.
 
-## Usage
+## Run locally
 
-```terraform
-provider "google" {
-  # Configuration options
-  project = var.GOOGLE_PROJECT
-  region  = var.GOOGLE_REGION
-}
+On Linux amd64 install Rune, Git, curl, tar, unzip, Python 3 and jq. Check out
+the PR branch with a local main branch, then run `rune run`. The workflow uses
+`BASE_DIR` for a separate checkout of the exact base SHA. `rune plan` runs
+Terraform 1.17.3 init, fmt, validate and plan for both versions in fresh
+directories using a nonfunctional placeholder credential and disabled refresh.
+This checks planned resources without validating Google Cloud access or quota.
+The provider warns about the explicit bootstrap pool removal. We retain it so
+the pinned estimator excludes that temporary pool.
 
-resource "google_container_cluster" "this" {
-  name     = var.GKE_CLUSTER_NAME
-  location = var.GOOGLE_REGION
+## Cost assumptions
 
-  initial_node_count       = 1
-  remove_default_node_pool = true
-}
+The loopback price service in `scripts/prices.py` authenticates the CLI with
+an ephemeral local key. It serves only the relevant USD list prices for this
+example, checked on 2026-12-18. Update it when prices change. Infracost reads
+the two plan JSON files, computes monthly costs and generates the GitHub report.
+The unit rates below use 730 hours per month before credits and discounts.
 
-resource "google_container_node_pool" "this" {
-  name       = var.GKE_POOL_NAME
-  project    = google_container_cluster.this.project
-  cluster    = google_container_cluster.this.name
-  location   = google_container_cluster.this.location
-  node_count = var.GKE_NUM_NODES
+| Component | Rate | Source |
+| --- | ---: | --- |
+| e2-standard-2 | $0.06701142/hour | [Iowa VM prices](https://cloud.google.com/products/compute/pricing/general-purpose) |
+| e2-standard-4 | $0.13402284/hour | [Iowa VM prices](https://cloud.google.com/products/compute/pricing/general-purpose) |
+| pd-balanced | $0.10/GiB-month | [Disk prices](https://cloud.google.com/compute/disks-image-pricing) |
+| GKE management | $0.10/hour | [Cluster fees](https://cloud.google.com/kubernetes-engine/pricing) |
 
-  node_config {
-    machine_type = var.GKE_MACHINE_TYPE
-  }
-}
+The estimate excludes traffic, external IPs, logging, usage and free-tier credits.
+The location is us-central1-c. Each node has a 50 GiB boot disk. Incomplete or
+unsupported estimates fail the check. Never commit plans, state or credentials.
 
-module "gke_auth" {
-  depends_on = [
-    google_container_cluster.this
-  ]
-  source               = "terraform-google-modules/kubernetes-engine/google//modules/auth"
-  version              = ">= 24.0.0"
-  project_id           = var.GOOGLE_PROJECT
-  cluster_name         = google_container_cluster.this.name
-  location             = var.GOOGLE_REGION
-}
+## Optional Infracost Cloud
 
-resource "local_file" "kubeconfig" {
-  content  = module.gke_auth.kubeconfig_raw
-  filename = "${path.module}/kubeconfig"
-}
-
-output "kubeconfig" {
-  value = "${path.module}/kubeconfig"
-}
-```
-
-## Inputs
-
-|       Name       |            Description           |  Type  |     Default     | Required |
-|:----------------:|:--------------------------------:|:------:|:---------------:|:--------:|
-| GOOGLE_PROJECT   | GCP project name                 | string | no              |    no    |
-| GOOGLE_REGION    | GCP region name                  | string | "us-central1-c" |    no    |
-| GKE_MACHINE_TYPE | GKE node machine type            | string | "g1-small"      |    no    |
-| GKE_NUM_NODES    | Number of nodes in the node pool | number | 2               |    no    |
-
-## Outputs
-kubeconfig - Generated Kubernetes configuration file
-
-## Requirements
-This module requires Terraform 0.12 or later, and the following provider:
-
-hashicorp/google 4.52.0
-
-## License
-This module is licensed under the MIT License. See the LICENSE file for details.
+For an additional [hosted comparison](https://www.infracost.io/docs/integrations/github_actions/),
+add the repository secret `INFRACOST_CLI_AUTHENTICATION_TOKEN` and rerun the
+workflow. A same-repository PR then also runs `infracost-ci diff` with the
+organization's prices. The CLI v2 login command for local use is
+`infracost auth login --oauth-use-device-flow`.
